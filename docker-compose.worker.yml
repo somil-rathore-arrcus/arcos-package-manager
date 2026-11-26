@@ -1,0 +1,57 @@
+# Release-track automation worker - OPT-IN overlay on docker-compose.yml.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.worker.yml up -d
+#
+# Adds one container, `worker`, from the SAME image as `app`, running
+# `apm automation worker`: it schedules upstream discovery and advances batches
+# (cherry-pick, build, tests...). The API stays in `app` and never runs that
+# work inside a request. Both share the state database on the `apm-state`
+# volume (SQLite, WAL mode).
+#
+# Nothing here enables a real integration: config/tracks.yaml ships with git
+# disabled, the mock builder, PR creation off and mock notifications. Real
+# credentials (APM_JENKINS_*, APM_SLACK_WEBHOOK_URL, APM_SMTP_*,
+# APM_AUTOMATION_GITHUB_TOKEN) come only from .env on the host.
+services:
+  app:
+    environment:
+      APM_AUTOMATION_DB: /var/lib/apm-state/state.db
+      APM_AUTOMATION_WORKSPACE: /var/tmp/arcos-package-manager/automation
+    volumes:
+      - apm-state:/var/lib/apm-state
+
+  worker:
+    image: arcos-package-manager:latest
+    depends_on: [app]
+    command: ["apm", "automation", "worker", "--interval", "15"]
+    env_file: [.env]
+    environment:
+      APM_CACHE_DIR: /var/cache/arcos-package-manager
+      APM_WORKSPACE_DIR: /var/tmp/arcos-package-manager
+      APM_PACKAGES_FILE: /app/out/packages.yaml
+      APM_APPROVALS_FILE: /app/out/approvals.yaml
+      APM_AUTOMATION_DB: /var/lib/apm-state/state.db
+      APM_AUTOMATION_WORKSPACE: /var/tmp/arcos-package-manager/automation
+      APM_GIT_SSH_IDENTITY_FILE: ${APM_GIT_SSH_KEY_FILE:+/home/apm/.ssh/id_git}
+      APM_GIT_KNOWN_HOSTS_FILE: ${APM_SSH_KNOWN_HOSTS_FILE:+/home/apm/.ssh/known_hosts}
+    volumes:
+      - ./config:/app/config:ro
+      - ${APM_OUT_HOST_DIR:-./out}:/app/out
+      - ${APM_WORKSPACE_HOST_DIR:-./workspace}:/var/tmp/arcos-package-manager
+      - ${APM_CACHE_HOST_DIR:-apm-cache}:/var/cache/arcos-package-manager
+      - apm-state:/var/lib/apm-state
+      - ${APM_GIT_SSH_KEY_FILE:-/dev/null}:/home/apm/.ssh/id_git:ro
+      - ${APM_SSH_KNOWN_HOSTS_FILE:-/dev/null}:/home/apm/.ssh/known_hosts:ro
+    # No ports: the worker serves nothing.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+volumes:
+  apm-state:

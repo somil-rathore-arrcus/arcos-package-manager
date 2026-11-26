@@ -79,8 +79,10 @@ COPY requirements-dev.txt ./
 RUN pip install -r requirements-dev.txt -c constraints.txt
 COPY tests/ ./tests/
 # The deployment-contract tests read these.
-COPY Dockerfile docker-compose.yml .dockerignore .env.example .gitignore ./
+COPY Dockerfile docker-compose.yml docker-compose.worker.yml .dockerignore .env.example .gitignore ./
 COPY docker/ ./docker/
+# The read-only log-analyst skill's collector is tested against a real run.
+COPY .claude/skills/ ./.claude/skills/
 USER apm
 CMD ["python", "-m", "pytest", "tests", "-q", "-p", "no:cacheprovider"]
 

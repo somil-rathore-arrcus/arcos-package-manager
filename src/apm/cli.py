@@ -343,6 +343,10 @@ def main(argv=None) -> int:
     )
     p_report.set_defaults(func=cmd_upstream_md_report)
 
+    from .automation.cli import add_arguments as automation_arguments
+
+    automation_arguments(sub)
+
     args = parser.parse_args(argv)
     logging.basicConfig(
         level=logging.INFO if args.verbose else logging.WARNING,

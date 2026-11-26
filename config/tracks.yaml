@@ -1,0 +1,183 @@
+# Release-track automation (RT3 / ST7) - the production-shaped configuration.
+#
+# SAFE BY DEFAULT: with this file as shipped, no git command reaches a
+# repository, no Jenkins job is triggered, no pull request is opened and no
+# Slack or email message leaves the machine. Every real integration needs BOTH
+# a change here AND its credential in the environment (never in this file).
+#
+# Values starting with "TODO" are NOT confirmed. They are listed by
+# `apm automation check-config`, shown on the dashboard, and refused wherever
+# acting on them would reach a real system (a TODO build parameter stops the
+# build before it is triggered).
+#
+# Evidence for the confirmed values: the investigation pack (~/apm-analysis,
+# 2026-11-17/22), summarised in docs/automation-platform/04-RT3-ST7-TRACK-DESIGN.md.
+#
+# For a local, offline demonstration use the sandbox instead:
+#   apm automation sandbox   (writes out/automation/sandbox/tracks.sandbox.yaml)
+
+version: 1
+
+integrations:
+  git:
+    # disabled | local. Keep disabled until GitHub access to Arrcus/linux is
+    # restored for a dedicated bot identity (lost ~2026-11-12; see docs 18).
+    mode: disabled
+    # Push apm/* working branches. Also requires APM_ALLOW_PUSH=1 on the host.
+    push: false
+  builder:
+    # mock | jenkins. jenkins also needs APM_JENKINS_USER / APM_JENKINS_API_TOKEN.
+    provider: mock
+    jenkins:
+      url: "TODO: Jenkins base URL for a service account (read-only evidence: jenkins.sjc.arrcus.com:8080)"
+      user_env: APM_JENKINS_USER
+      token_env: APM_JENKINS_API_TOKEN
+      verify_tls: true
+      retries: 3
+      retry_backoff_seconds: 10
+  tests:
+    provider: mock
+  pull_requests:
+    # mock | github. github opens nothing unless enabled: true here AND
+    # APM_AUTOMATION_ALLOW_PR_CREATE=1 AND APM_AUTOMATION_GITHUB_TOKEN are set.
+    # Until a bot identity is approved, a person opens each PR from its link.
+    provider: mock
+    enabled: false
+    github:
+      api_url: https://api.github.com
+      token_env: APM_AUTOMATION_GITHUB_TOKEN
+      draft: true
+  notifications:
+    mock:
+      enabled: true
+    slack:
+      enabled: false
+      webhook_env: APM_SLACK_WEBHOOK_URL
+      default_channel: ""
+    email:
+      enabled: false
+      host_env: APM_SMTP_HOST
+      port: 587
+      user_env: APM_SMTP_USER
+      password_env: APM_SMTP_PASSWORD
+      sender: ""
+      starttls: true
+
+# Who may do what. Identities are placeholders until the owners are named.
+# Personal tokens are mapped to these identities by APM_AUTOMATION_TOKENS_FILE
+# (SHA-256 hashes only; see docs/automation-platform/16-SECURITY-AND-FAILURE-RECOVERY.md).
+access:
+  users:
+    operator@example.invalid: [operator]
+    rt3-approver@example.invalid: [approver]
+    st7-approver@example.invalid: [approver]
+    qa@example.invalid: [qa]
+
+# Applied to every track; a track's own keys win.
+defaults:
+  monitoring:
+    interval_minutes: 360
+    max_commits_per_run: 2000
+  update_policy:
+    max_commits_per_batch: 25
+    on_conflict: park
+    relevance:
+      # TODO: replace with the list of paths the ARCoS kernel config builds.
+      ignore_paths: [Documentation/, sound/, drivers/gpu/, drivers/staging/]
+  build:
+    timeout_minutes: 240        # RT3 builds took ~150 min, ST7 ~111 min (Jenkins history)
+    poll_seconds: 60
+    max_retries: 1
+    artifact_path_template: "/nfs1/newdaily/{working_branch}/"
+  approvals:
+    required:
+      UPDATE_SELECTION: true
+      CHERRY_PICK: true
+      BUILD: true               # a real build costs 2-3 hours of a shared builder
+      QA_ACCEPTANCE: true
+      PR_READINESS: true
+      MERGE: true               # cannot be turned off
+    allow_self_approval: false
+
+tracks:
+  rt3:
+    name: RT3
+    release_label: R8.7.1A
+    description: >-
+      ARCoS R-train 3 (not PREEMPT_RT). Kernel 6.1.55, follows linux-6.1.y.
+      Recommended policy pending a decision: security fixes only.
+    components:
+      - name: linux
+        kind: kernel
+        repository: ssh://git@github.com/Arrcus/linux.git
+        protected_branch: RT3
+        upstream_repository: https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git
+        upstream_branch: linux-6.1.y
+        current_version: "6.1.55"
+        target_version: "TODO: decide the target (linux-6.1.y was 6.1.192 on 2026-11-06)"
+    update_policy:
+      mode: security            # TODO: confirm (decision D1)
+      min_priority: HIGH
+    build:
+      job: RT3_ARCOS_BUILDER    # exists in Jenkins; never triggered by APM yet
+      parameters:
+        BRANCH: "TODO: confirm whether the builder accepts an apm/ kernel branch or needs an arrcus_rel branch"
+        DEBIAN_RELEASE: bookworm
+        TARGETS: sa
+        # CONFIG_FILE, CLEAN_BUILD, FORCE_BUILD, NOTIFICATION_EMAILS exist on
+        # the job; add them here only with confirmed values.
+      mock:
+        outcomes: [SUCCESS]
+    owners:
+      approvers: [rt3-approver@example.invalid]   # TODO: name the RT3 owners
+      qa: [qa@example.invalid]                    # TODO: name the QA owner
+      operators: [operator@example.invalid]
+      resolvers: []
+    notifications:
+      email: []                 # TODO
+      slack_channel: ""         # TODO
+    pull_request:
+      jira_key: TODO-JIRA       # Arrcus CI checker_jira needs an ANPN-/BR- id
+    todo:
+      - "Owners of RT3 approvals, QA and conflict resolution are not named."
+      - "Whether RT3 takes security fixes only or catches up to 6.1.y is undecided."
+      - "Merging into RT3 triggers Arrcus auto-cherry-pick (dst-cherry -> aminor); agree with CI owners."
+
+  st7:
+    name: ST7
+    release_label: "TODO: S-train label"
+    description: >-
+      ARCoS S-train 7. Kernel 6.1.164, follows linux-6.1.y. Recommended policy
+      pending a decision: stable catch-up.
+    components:
+      - name: linux
+        kind: kernel
+        repository: ssh://git@github.com/Arrcus/linux.git
+        protected_branch: "TODO-confirm: ST7"
+        upstream_repository: https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git
+        upstream_branch: linux-6.1.y
+        current_version: "6.1.164"
+        target_version: "TODO: decide the target"
+    update_policy:
+      mode: catch-up            # TODO: confirm (decision D1)
+    build:
+      job: ST7_ARCOS_BUILDER
+      parameters:
+        BRANCH: "TODO: confirm the BRANCH value for ST7 builds"
+        DEBIAN_RELEASE: bookworm
+        TARGETS: sa
+      mock:
+        outcomes: [SUCCESS]
+    owners:
+      approvers: [st7-approver@example.invalid]   # TODO: name the ST7 owners
+      qa: [qa@example.invalid]
+      operators: [operator@example.invalid]
+      resolvers: []
+    notifications:
+      email: []
+      slack_channel: ""
+    pull_request:
+      jira_key: TODO-JIRA
+    todo:
+      - "The ST7 branch was created after GitHub access was lost; its name and base are unverified."
+      - "ST7 owners are not named."

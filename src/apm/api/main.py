@@ -15,8 +15,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from .. import __version__
 from . import errors
 from .routes import (
-    catalog, comparison, health, patches, publish_status, reports, upstream,
-    upstream_md,
+    automation, catalog, comparison, health, patches, publish_status, reports,
+    upstream, upstream_md,
 )
 
 log = logging.getLogger(__name__)
@@ -50,11 +50,12 @@ def create_app() -> FastAPI:
             # No cookies are used: the dashboard sends the API token as a header.
             allow_credentials=False,
             allow_methods=["GET", "POST", "OPTIONS"],
-            allow_headers=["Authorization", "Content-Type"],
+            allow_headers=["Authorization", "Content-Type", "X-APM-Token",
+                           "X-APM-User", "Idempotency-Key"],
         )
 
     for module in (health, catalog, upstream, comparison, patches, upstream_md,
-                   publish_status, reports):
+                   publish_status, reports, automation):
         app.include_router(module.router, prefix=API_PREFIX)
 
     @app.get("/health", tags=["health"])
@@ -68,6 +69,7 @@ def create_app() -> FastAPI:
         return {"status": "ok", "version": __version__}
 
     errors.install(app)
+    automation.install(app)
     # Last, so every /api route is matched before the dashboard's catch-all.
     _serve_frontend(app)
     return app

@@ -82,7 +82,48 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(
+// Who is acting on the automation API. In dev mode the dashboard names an
+// identity (X-APM-User, claimed, not verified); otherwise a person pastes their
+// personal automation token (X-APM-Token). Like the API token, both are kept
+// for this browser tab only and are never part of the built code.
+const DEV_USER_KEY = 'apm.devUser'
+const AUTOMATION_TOKEN_KEY = 'apm.automationToken'
+const memory: Record<string, string> = {}
+
+function readSession(key: string): string {
+  try {
+    return sessionStorage.getItem(key) ?? memory[key] ?? ''
+  } catch {
+    return memory[key] ?? ''
+  }
+}
+
+function writeSession(key: string, value: string): void {
+  memory[key] = value
+  try {
+    if (value) sessionStorage.setItem(key, value)
+    else sessionStorage.removeItem(key)
+  } catch {
+    // Storage is unavailable here; the in-memory copy serves this page.
+  }
+}
+
+export const devUser = (): string => readSession(DEV_USER_KEY)
+export const setDevUser = (user: string): void => writeSession(DEV_USER_KEY, user)
+export const automationToken = (): string => readSession(AUTOMATION_TOKEN_KEY)
+export const setAutomationToken = (token: string): void =>
+  writeSession(AUTOMATION_TOKEN_KEY, token)
+
+function identityHeaders(): Record<string, string> {
+  const user = devUser()
+  const token = automationToken()
+  return {
+    ...(user ? { 'X-APM-User': user } : {}),
+    ...(token ? { 'X-APM-Token': token } : {}),
+  }
+}
+
+export async function request<T>(
   path: string, init?: RequestInit, timeoutMs = QUICK_TIMEOUT_MS,
 ): Promise<T> {
   let response: Response
@@ -94,6 +135,7 @@ async function request<T>(
       headers: {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...identityHeaders(),
       },
       signal: controller.signal,
       ...init,
@@ -130,13 +172,15 @@ async function request<T>(
   return (await response.json()) as T
 }
 
-function post<T>(path: string, body: unknown, timeoutMs?: number): Promise<T> {
+export function post<T>(path: string, body: unknown, timeoutMs?: number): Promise<T> {
   return request<T>(
     path, { method: 'POST', body: JSON.stringify(body) }, timeoutMs,
   )
 }
 
-const query = (params: Record<string, string | boolean | undefined>) => {
+export const query = (
+  params: Record<string, string | number | boolean | undefined | null>,
+) => {
   const search = new URLSearchParams()
   Object.entries(params).forEach(([key, value]) => {
     if (value !== undefined && value !== null && value !== '') {

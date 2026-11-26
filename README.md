@@ -94,6 +94,25 @@ Run from the checkout directory on the server.
   the two fields, or an older version's file) is never overwritten.
 - No secret is stored in the repository or the image, or printed in logs.
 
+## Release-track automation (RT3 / ST7) - new, mock integrations only
+
+A background pipeline for the kernel release trains: upstream monitoring →
+security/duplicate analysis → approval → cherry-pick onto `apm/<track>/...`
+working branches → Jenkins/SIT build → tests → QA → one consolidated PR →
+owner review → merge approval. A person merges; APM never does, and it never
+writes a protected branch. As shipped, every real integration (git, Jenkins,
+PR creation, Slack, email) is **off**; the whole lifecycle runs locally on
+real git fixtures with mock integrations:
+
+```bash
+scripts/automation-dev.sh        # sandbox repos + API + embedded worker on :8000 (dev identities)
+scripts/dev-frontend.sh          # dashboard on :5173 - Overview, Tracks, Approvals, Pipeline...
+.venv/bin/python -m pytest tests/test_automation_*.py
+```
+
+Design, status and what is blocked:
+[docs/automation-platform/](docs/automation-platform/00-EXECUTIVE-SUMMARY.md).
+
 ## Documentation
 
 Start with [docs/README.md](docs/README.md). The most-used pages:
