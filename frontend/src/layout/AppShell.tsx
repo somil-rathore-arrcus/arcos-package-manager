@@ -1,5 +1,5 @@
-// The frame around every automation section: who you are acting as, whether
-// the worker is alive, and the section itself.
+// The one frame around every page of the dashboard: a single header (who you
+// are acting as, whether the worker is alive), one sidebar, and the page.
 
 import { createContext, useContext, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -11,35 +11,52 @@ import {
   automationToken, devUser, setAutomationToken, setDevUser,
 } from '../services/api'
 import type { Identity, Identities } from '../types/automation'
-import { Link } from './router'
-import { AutomationError, formatTime, useAutoRefresh } from './shared'
+import { Link } from '../automation/router'
+import { AutomationError, formatTime, useAutoRefresh } from '../automation/shared'
 
-export const SECTIONS: { path: string; label: string }[] = [
-  { path: '/', label: 'Overview' },
-  { path: '/tracks', label: 'Tracks' },
-  { path: '/discovery', label: 'Discovery' },
-  { path: '/approvals', label: 'Approvals' },
-  { path: '/pipeline', label: 'Pipeline' },
-  { path: '/builds', label: 'Builds & Tests' },
-  { path: '/pull-requests', label: 'Pull Requests' },
-  { path: '/logs', label: 'Logs & Audit' },
-  { path: '/config', label: 'Configuration' },
-  { path: '/packages', label: 'Packages' },
+export interface NavGroup {
+  heading: string | null
+  items: { path: string; label: string }[]
+}
+
+// Every section of the application, grouped by what it is for. Package Manager
+// is the original tool; Automation is the RT3/ST7 release-track pipeline.
+export const NAV_GROUPS: NavGroup[] = [
+  { heading: null, items: [{ path: '/', label: 'Overview' }] },
+  { heading: 'Package Manager', items: [{ path: '/packages', label: 'Packages' }] },
+  {
+    heading: 'Automation',
+    items: [
+      { path: '/tracks', label: 'Tracks' },
+      { path: '/discovery', label: 'Discovery' },
+      { path: '/approvals', label: 'Approvals' },
+      { path: '/pipeline', label: 'Pipeline' },
+      { path: '/builds', label: 'Builds & Tests' },
+      { path: '/pull-requests', label: 'Pull Requests' },
+      { path: '/logs', label: 'Logs & Audit' },
+    ],
+  },
+  { heading: 'System', items: [{ path: '/config', label: 'Configuration' }] },
 ]
 
-export function AppNav({ current }: { current: string }) {
+export const SECTION_PATHS = NAV_GROUPS.flatMap((group) => group.items.map((i) => i.path))
+
+export function Sidebar({ current }: { current: string }) {
   return (
-    <nav className="app-nav" aria-label="Sections">
-      <div className="inner">
-        {SECTIONS.map((section) => (
-          <Link
-            key={section.path} to={section.path}
-            className={current === section.path ? 'active' : undefined}
-          >
-            {section.label}
-          </Link>
-        ))}
-      </div>
+    <nav className="app-sidebar" aria-label="Sections">
+      {NAV_GROUPS.map((group) => (
+        <div className="nav-group" key={group.heading ?? 'top'}>
+          {group.heading && <div className="nav-heading">{group.heading}</div>}
+          {group.items.map((item) => (
+            <Link
+              key={item.path} to={item.path}
+              className={current === item.path ? 'active' : undefined}
+            >
+              {item.label}
+            </Link>
+          ))}
+        </div>
+      ))}
     </nav>
   )
 }
@@ -54,20 +71,23 @@ interface IdentityState {
 const IdentityContext = createContext<IdentityState>({ me: null, mode: '', version: 0 })
 export const useIdentity = () => useContext(IdentityContext)
 
-export function AutomationShell({ children }: { children: ReactNode }) {
+export function AppShell({ current, children }: { current: string; children: ReactNode }) {
   const [version, setVersion] = useState(0)
   const identities = useAsyncData(() => automationApi.identities(), [])
   const me = useAsyncData(() => automationApi.me(), [version])
   const worker = useAsyncData(() => automationApi.worker(), [])
   useAutoRefresh(worker.reload)
 
+  // The package tool does not depend on the automation service, so an
+  // automation problem is reported on the automation pages, not on it.
+  const automationPage = current !== '/packages'
   const mode = identities.data?.mode ?? ''
   return (
     <IdentityContext.Provider value={{ me: me.data, mode, version }}>
       <header className="app-header">
         <div className="inner">
-          <h1>ARCoS Package Manager · Automation</h1>
-          <p>RT3 / ST7 release-track updates: monitor, approve, cherry-pick, build, test, review.</p>
+          <h1>ARCoS Package Manager</h1>
+          <p>Packages, patches and release-track automation in one place.</p>
           <IdentityBar
             identities={identities.data} me={me.data}
             onChange={() => setVersion((n) => n + 1)}
@@ -84,25 +104,30 @@ export function AutomationShell({ children }: { children: ReactNode }) {
           )}
         </div>
       </header>
-      <main className="app">
-        {mode === 'dev' && (
-          <div className="alert warn" role="note">
-            <h3>DEV MODE – identities are claimed, not verified</h3>
-            <p>Anyone who can reach this server can act as any configured identity. Use it only on your own machine.</p>
-          </div>
-        )}
-        {worker.data && !worker.data.running && (
-          <div className="alert warn" role="status">
-            <p>
-              The automation worker is not running, so nothing will advance: approvals are
-              recorded but no discovery, cherry-pick, build or test happens until it starts
-              (<code>apm automation worker</code>).
-            </p>
-          </div>
-        )}
-        <AutomationError error={identities.error} onRetry={identities.reload} />
-        {children}
-      </main>
+      <div className="app-body">
+        <Sidebar current={current} />
+        <main className="app">
+          {mode === 'dev' && (
+            <div className="alert warn" role="note">
+              <h3>DEV MODE – identities are claimed, not verified</h3>
+              <p>Anyone who can reach this server can act as any configured identity. Use it only on your own machine.</p>
+            </div>
+          )}
+          {automationPage && worker.data && !worker.data.running && (
+            <div className="alert warn" role="status">
+              <p>
+                The automation worker is not running, so nothing will advance: approvals are
+                recorded but no discovery, cherry-pick, build or test happens until it starts
+                (<code>apm automation worker</code>).
+              </p>
+            </div>
+          )}
+          {automationPage && (
+            <AutomationError error={identities.error} onRetry={identities.reload} />
+          )}
+          {children}
+        </main>
+      </div>
     </IdentityContext.Provider>
   )
 }

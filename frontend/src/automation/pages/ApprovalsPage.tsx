@@ -7,7 +7,7 @@ import { Card, Loading } from '../../components/ui'
 import { useAsyncData } from '../../hooks/useApi'
 import { automationApi } from '../../services/automationApi'
 import type { Approval } from '../../types/automation'
-import { useIdentity } from '../AutomationShell'
+import { useIdentity } from '../../layout/AppShell'
 import { Link } from '../router'
 import {
   AutomationError, ConfirmDialog, Empty, StatusBadge, TrackSelect, formatTime, label,

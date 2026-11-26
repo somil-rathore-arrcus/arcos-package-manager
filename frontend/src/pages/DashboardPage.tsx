@@ -163,10 +163,10 @@ export function DashboardPage() {
 
   return (
     <>
-      <header className="app-header">
-        <div className="inner">
-          <h1>ARCoS Package Manager</h1>
-          <p>Compare ARCoS packages against their verified upstreams and pull the patches that matter.</p>
+      <div className="page-head">
+        <h2 className="page-title">Package Manager</h2>
+        <p>Compare ARCoS packages against their verified upstreams and pull the patches that matter.</p>
+        <div className="page-badges">
           {health.data && (
             <span className="small muted">
               v{health.data.version}
@@ -191,9 +191,9 @@ export function DashboardPage() {
           )}
           <DownloadMappingReport reports={reports.data ?? []} />
         </div>
-      </header>
+      </div>
 
-      <main className="app">
+      <div>
         <ErrorAlert error={health.error} onRetry={health.reload} />
         <ErrorAlert error={releases.error} onRetry={releases.reload} />
 
@@ -299,7 +299,7 @@ export function DashboardPage() {
             />
           </>
         )}
-      </main>
+      </div>
     </>
   )
 }

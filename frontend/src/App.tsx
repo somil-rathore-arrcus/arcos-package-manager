@@ -1,33 +1,25 @@
-import { AppNav, AutomationShell } from './automation/AutomationShell'
 import { useHashRoute } from './automation/router'
 import { ApprovalsPage } from './automation/pages/ApprovalsPage'
 import { BuildsPage } from './automation/pages/BuildsPage'
 import { ConfigPage } from './automation/pages/ConfigPage'
 import { DiscoveryPage } from './automation/pages/DiscoveryPage'
 import { LogsPage } from './automation/pages/LogsPage'
-import { OverviewPage } from './automation/pages/OverviewPage'
 import { PipelinePage } from './automation/pages/PipelinePage'
 import { PullRequestsPage } from './automation/pages/PullRequestsPage'
 import { TracksPage } from './automation/pages/TracksPage'
+import { AppShell, SECTION_PATHS } from './layout/AppShell'
 import { DashboardPage } from './pages/DashboardPage'
+import { UnifiedOverviewPage } from './pages/OverviewPage'
 
-// One nav strip for every section. The package dashboard keeps its own header;
-// the automation sections share the automation shell's.
+// One application: one shell (header, identity, sidebar) around every section.
+// Package Manager and Automation are sections of it, not separate dashboards.
 export default function App() {
   const { path, params } = useHashRoute()
   const track = params.get('track')
 
-  if (path === '/packages') {
-    return (
-      <>
-        <AppNav current={path} />
-        <DashboardPage />
-      </>
-    )
-  }
-
   const page = (() => {
     switch (path) {
+      case '/packages': return <DashboardPage />
       case '/tracks': return <TracksPage selected={track} />
       case '/discovery': return <DiscoveryPage key={track ?? ''} initialTrack={track} />
       case '/approvals': return <ApprovalsPage />
@@ -36,15 +28,13 @@ export default function App() {
       case '/pull-requests': return <PullRequestsPage initialTrack={track} />
       case '/logs': return <LogsPage />
       case '/config': return <ConfigPage />
-      default: return <OverviewPage />
+      default: return <UnifiedOverviewPage />
     }
   })()
 
   return (
-    <>
-      <AppNav current={['/tracks', '/discovery', '/approvals', '/pipeline', '/builds',
-        '/pull-requests', '/logs', '/config'].includes(path) ? path : '/'} />
-      <AutomationShell>{page}</AutomationShell>
-    </>
+    <AppShell current={SECTION_PATHS.includes(path) ? path : '/'}>
+      {page}
+    </AppShell>
   )
 }

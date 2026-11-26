@@ -6,7 +6,7 @@ import { Card, Loading } from '../../components/ui'
 import { useAsyncAction, useAsyncData } from '../../hooks/useApi'
 import { automationApi } from '../../services/automationApi'
 import type { TrackView } from '../../types/automation'
-import { useIdentity } from '../AutomationShell'
+import { useIdentity } from '../../layout/AppShell'
 import { Link, navigate } from '../router'
 import {
   AutomationError, Empty, StatusBadge, formatTime, label, repoName, useAutoRefresh,

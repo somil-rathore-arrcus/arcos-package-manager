@@ -3,6 +3,9 @@
 Every page describes the code as it is on `main`. Commands are written for the
 Docker deployment and are run from the checkout directory on the server.
 
+**Start here:** [APM_ARCHITECTURE.md](APM_ARCHITECTURE.md) is the one-page architecture and
+end-to-end flow for the whole application (Package Manager and Automation).
+
 ## Pages
 
 | # | Page | Answers |
